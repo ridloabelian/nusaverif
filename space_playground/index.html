@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NusaVerif v1.0 — Detektor Halusinasi RAG Bahasa Indonesia (Client-Side WASM)</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"></script>
+</head>
+<body>
+  <div class="container">
+    <header class="hero">
+      <div class="badge-row">
+        <span class="badge">NusaStack Trilogy · Bagian 3/3</span>
+        <span class="badge">8K Context · ModernBERT Token Classifier</span>
+        <span class="badge">100% Browser ONNX WASM</span>
+        <span class="badge">SHA-256 Verified</span>
+      </div>
+      <h1>NusaVerif v1.0 — Auditor & Penyorot Halusinasi RAG Bahasa Indonesia</h1>
+      <p>
+        Mendeteksi fabrikasi angka, kesalahan durasi/tanggal, sitasi pasal fiktif, pembalikan negasi, dan klaim tanpa dasar secara instan di browser Anda (tanpa server GPU) menggunakan <a href="https://huggingface.co/ridloabelian/nusaverif-mmbert-onnx" target="_blank" rel="noopener"><code>ridloabelian/nusaverif-mmbert-onnx</code></a> (<code>QUInt8</code> ONNX, <code>0.0000</code> penurunan F1 vs FP16).
+      </p>
+      <div class="trilogy-nav">
+        <span>1. <strong>TamengNusa</strong> (Guardrail Keamanan & UU-PDP)</span>
+        <span>2. <strong>NusaRAG</strong> (Retrieval 8K Hybrid Asimetris)</span>
+        <span>3. <strong>NusaVerif</strong> (Verifikasi Halusinasi & Span Groundedness)</span>
+        <span>Dataset: <a href="https://huggingface.co/datasets/ridloabelian/nusaverif-bench" target="_blank" rel="noopener"><code>nusaverif-bench</code></a></span>
+        <span>Judge LoRA: <a href="https://huggingface.co/ridloabelian/nusaverif-qwen3-4b-judge-lora" target="_blank" rel="noopener"><code>nusaverif-qwen3-4b-judge-lora</code></a></span>
+      </div>
+    </header>
+
+    <div class="status-bar">
+      <div class="status-pill">
+        <span id="status-dot" class="dot"></span>
+        <span id="status-text">Menyiapkan runtime ONNX WebAssembly...</span>
+      </div>
+      <div class="small-note">
+        Semua inferensi berjalan lokal di memori browser Anda via ONNX Runtime Web.
+      </div>
+    </div>
+
+    <section class="preset-strip" id="preset-strip" aria-label="Contoh skenario RAG Indonesia"></section>
+
+    <main class="grid-2">
+      <div class="card">
+        <h2>Input RAG (Konteks + Jawaban Diduga)</h2>
+
+        <label for="input-question">Pertanyaan Warga</label>
+        <input id="input-question" type="text" placeholder="Masukkan pertanyaan pengguna..." />
+
+        <label for="input-context">Konteks Rujukan (Sumber Resmi / Dokumen Terambil)</label>
+        <textarea id="input-context" rows="8" placeholder="Tempelkan dokumen referensi yang menjadi dasar kebenaran..."></textarea>
+
+        <label for="input-answer">Jawaban Diduga (Output LLM yang Diaudit)</label>
+        <textarea id="input-answer" rows="6" placeholder="Tempelkan jawaban LLM untuk diperiksa kata-per-kata..."></textarea>
+
+        <div class="controls-row">
+          <div class="slider-box">
+            <label for="threshold-slider">Ambang Probabilitas Halusinasi: <strong id="threshold-val">0.40</strong></label>
+            <input id="threshold-slider" type="range" min="0.10" max="0.90" step="0.02" value="0.40" />
+          </div>
+          <button id="verify-btn" type="button" class="btn-primary" disabled>Verifikasi Halusinasi (WASM)</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Hasil Penyorotan Token-Level</h2>
+        <div id="verdict-banner" class="verdict-banner">
+          <strong id="verdict-title">Menunggu model siap...</strong>
+          <span id="verdict-meta" class="small-note"></span>
+        </div>
+
+        <label>Sorotan Inline (<span class="span-hal">Merah = Terindikasi Halusinasi</span> · <span class="span-ok">Hijau = Terdukung Konteks</span>)</label>
+        <div id="highlight-box" class="highlight-box">Memuat hasil verifikasi...</div>
+
+        <label>Detail Span Halusinasi Terdeteksi</label>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Offset</th>
+                <th>Frasa Bermasalah</th>
+                <th>Keyakinan</th>
+              </tr>
+            </thead>
+            <tbody id="span-tbody"></tbody>
+          </table>
+        </div>
+
+        <label>Audit JSON (Kompatibel Output NusaVerif)</label>
+        <pre id="audit-json" class="json-box">{}</pre>
+      </div>
+    </main>
+
+    <section class="card section-card">
+      <h2>Benchmark Stage-1: <code>NusaVerif-mmBERT</code> Across 5 Suites</h2>
+      <p class="small-note">
+        Dievaluasi pada 40 topik disjoin yang tidak pernah terlihat saat training + 2 benchmark publik zero-shot (`mteb/indonli` &amp; `Kicaulah/rag-faithfulness-benchmark`).
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Model</th>
+              <th>Numeric &amp; Legal (`n=400`)<br />Macro-F1 / <strong>Char-Span F1</strong></th>
+              <th>Negation &amp; Unsupported (`n=400`)<br />Macro-F1 / <strong>Char-Span F1</strong></th>
+              <th>Long Context &gt;=750w (`n=300`)<br />Macro-F1 / <strong>Char-Span F1</strong></th>
+              <th>Kicaulah RAG (`n=93`)<br />Macro-F1 / ROC-AUC</th>
+              <th>IndoNLI Expert (`n=2,040`)<br />Macro-F1 / ROC-AUC</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Untuned <code>jhu-clsp/mmBERT-small</code></td>
+              <td>0.3333 / 0.1463</td>
+              <td>0.3333 / 0.1695</td>
+              <td>0.3333 / 0.1616</td>
+              <td>0.5360 / 0.4233</td>
+              <td>0.3525 / 0.5099</td>
+            </tr>
+            <tr>
+              <td><code>MoritzLaurer/mDeBERTa-v3-base-mnli-xnli</code> (512 cap)</td>
+              <td>0.7251 / —</td>
+              <td>0.7520 / —</td>
+              <td>0.3407 / —</td>
+              <td>0.6171 / 0.7604</td>
+              <td><strong>0.7966</strong> / <strong>0.8742</strong></td>
+            </tr>
+            <tr>
+              <td><code>KRLabsOrg/lettucedect-v2-mmbert-base</code></td>
+              <td>0.8519 / 0.7967</td>
+              <td>0.7659 / 0.5998</td>
+              <td>0.8897 / 0.7197</td>
+              <td>0.5828 / 0.8233</td>
+              <td>0.6855 / 0.7411</td>
+            </tr>
+            <tr>
+              <td><strong>NusaVerif-mmBERT v1.0 (PyTorch FP16)</strong></td>
+              <td><strong>0.9775</strong> / <strong>0.9761</strong></td>
+              <td><strong>0.9675</strong> / <strong>0.9611</strong></td>
+              <td><strong>0.9800</strong> / <strong>0.9824</strong></td>
+              <td><strong>0.6702</strong> / 0.8196</td>
+              <td>0.5325 / 0.5480</td>
+            </tr>
+            <tr>
+              <td><strong>NusaVerif-mmBERT v1.0 (C5 QUInt8 ONNX)</strong></td>
+              <td><strong>0.9775</strong> / <strong>0.9761</strong></td>
+              <td><strong>0.9675</strong> / <strong>0.9611</strong></td>
+              <td><strong>0.9800</strong> / <strong>0.9824</strong></td>
+              <td><strong>0.6702</strong> / 0.8189</td>
+              <td>0.5319 / 0.5477</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="grid-2 section-card">
+      <div class="card">
+        <h2>Ablasi Kuantisasi ONNX (<code>C1</code>–<code>C5</code>)</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Kandidat</th>
+                <th>Size (MB)</th>
+                <th>Max Diff</th>
+                <th>Flip Rate</th>
+                <th>Cos Sim</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>C1_no_reduce_fp32_attn</code></td>
+                <td>135.63</td>
+                <td>0.97068</td>
+                <td>0.00511</td>
+                <td>0.989777</td>
+              </tr>
+              <tr>
+                <td><code>C2_no_reduce_fp32_attn_mlp_wo</code></td>
+                <td>163.41</td>
+                <td>0.42600</td>
+                <td>0.00213</td>
+                <td>0.999049</td>
+              </tr>
+              <tr>
+                <td><code>C3_no_reduce_fp32_attn_mlp_wo_top4</code></td>
+                <td>180.19</td>
+                <td>0.43955</td>
+                <td>0.00213</td>
+                <td>0.999122</td>
+              </tr>
+              <tr>
+                <td><code>C4_no_reduce_fp32_attn_mlp_top6</code></td>
+                <td>228.87</td>
+                <td>0.33752</td>
+                <td>0.00255</td>
+                <td>0.999151</td>
+              </tr>
+              <tr>
+                <td><strong><code>C5_gather_only_int8</code> (Selected)</strong></td>
+                <td><strong>255.71</strong></td>
+                <td><strong>0.01947</strong></td>
+                <td><strong>0.00000</strong></td>
+                <td><strong>0.999998</strong></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Stage-2: <code>Qwen3-4B-Judge-LoRA</code> (300 Kasus Unseen)</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Metrik Audit</th>
+                <th>Untuned Qwen3-4B</th>
+                <th><strong>NusaVerif-Qwen3-LoRA</strong></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Strict Taxonomy + Typed Schema</td>
+                <td>0.0000</td>
+                <td><strong>0.9967</strong></td>
+              </tr>
+              <tr>
+                <td>Binary Verdict Macro-F1</td>
+                <td>0.9095</td>
+                <td><strong>0.9950</strong></td>
+              </tr>
+              <tr>
+                <td>4-Class Verdict Macro-F1</td>
+                <td>0.0000</td>
+                <td><strong>0.9498</strong></td>
+              </tr>
+              <tr>
+                <td>Hallucination Recall</td>
+                <td>0.8503</td>
+                <td><strong>1.0000</strong></td>
+              </tr>
+              <tr>
+                <td>Faithful Specificity</td>
+                <td>0.9673</td>
+                <td><strong>0.9869</strong></td>
+              </tr>
+              <tr>
+                <td>Span Phrase F1</td>
+                <td>0.7870</td>
+                <td><strong>0.9819</strong></td>
+              </tr>
+              <tr>
+                <td>6-Type Error Macro-F1</td>
+                <td>0.0000</td>
+                <td><strong>0.9452</strong></td>
+              </tr>
+              <tr>
+                <td>Faithfulness Score MAE</td>
+                <td>0.1348</td>
+                <td><strong>0.0160</strong></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="card section-card">
+      <h2>Quickstart NusaStack Trilogy (End-to-End Indonesian RAG Pipeline)</h2>
+      <pre class="json-box">1. Guardrail Input/PII : ridloabelian/tamengnusa-mmbert-onnx
+2. Retrieval 8K Hybrid : ridloabelian/nusarag-mmbert-embed-onnx + ridloabelian/nusarag-qwen3-reranker-0.6b
+3. Auditor Halusinasi  :
+   huggingface-cli download ridloabelian/nusaverif-mmbert-onnx --local-dir ./nusaverif-mmbert-onnx
+   python3 ./nusaverif-mmbert-onnx/inference_example.py
+   huggingface-cli download ridloabelian/nusaverif-qwen3-4b-judge-lora --local-dir ./nusaverif-judge-lora</pre>
+    </section>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

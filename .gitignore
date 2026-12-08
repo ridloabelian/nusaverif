@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+*.tar.gz
+.colab_fuse.pid
+.colab-sessions/
+.env
+.env.*
+logs/*.log
+artifacts/
+data/
+scripts/colab_exec_wait.py
