@@ -7,6 +7,7 @@
 - **Stage 2 — Claim Groundedness & Rewrite Judge (`Apache-2.0`):** [`ridloabelian/nusaverif-qwen3-4b-judge-lora`](https://huggingface.co/ridloabelian/nusaverif-qwen3-4b-judge-lora) (`Qwen/Qwen3-4B-Instruct-2507` 4-bit NF4 QLoRA `r=16, alpha=32`, full `<=3,052`-token long-context SFT)
 - **Zero-Install Browser Playground (`Apache-2.0`):** [`ridloabelian/nusaverif-playground`](https://huggingface.co/spaces/ridloabelian/nusaverif-playground) (100% client-side ONNX Runtime Web WASM with Web Crypto SHA-256 verification and live red/green inline span highlighting)
 - **Source Code & Release Assets:** [`github.com/ridloabelian/nusaverif`](https://github.com/ridloabelian/nusaverif)
+- **Unified Ecosystem SDK & Starter Kit:** [`github.com/ridloabelian/nusastack`](https://github.com/ridloabelian/nusastack) · [`github.com/ridloabelian/nusastack-starter-kit`](https://github.com/ridloabelian/nusastack-starter-kit)
 
 ---
 
@@ -66,3 +67,11 @@
 - `colab_jobs/phase2_qwen3_4b_judge.py` — Stage-2 4-bit NF4 QLoRA training (`max_length=3200`) & 300-case head-to-head judge evaluation
 - `space_playground/` — Client-side ONNX Runtime Web WASM red/green span highlighter (`ridloabelian/nusaverif-playground`)
 - `logs/nusaverif_training.ipynb` — Full reproducible experiment record (`Apache-2.0` codebase)
+
+## Local Packaging & Unit Tests
+
+```bash
+pip install -e ".[dev]"
+python -m compileall -q src scripts tests
+pytest -v
+```

@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nusaverif"
+version = "1.0.0"
+description = "NusaVerif v1.0: Indonesian Frontier 8K RAG Hallucination Span & Claim Groundedness Verifier"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.10"
+authors = [
+    { name = "Ridlo Abelian", email = "4745505+ridloabelian@users.noreply.github.com" },
+]
+keywords = ["hallucination-detection", "indonesian-nlp", "rag-verification", "mmbert", "onnx", "nusastack"]
+dependencies = []
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
+infer = [
+    "numpy>=1.24",
+    "onnxruntime>=1.18",
+    "tokenizers>=0.20",
+    "huggingface-hub>=0.24",
+]
+train = [
+    "torch>=2.4",
+    "transformers>=4.51",
+    "peft>=0.13",
+    "datasets>=2.18",
+]
+
+[project.urls]
+Homepage = "https://github.com/ridloabelian/nusaverif"
+Repository = "https://github.com/ridloabelian/nusaverif"
+Issues = "https://github.com/ridloabelian/nusaverif/issues"
+Dataset = "https://huggingface.co/datasets/ridloabelian/nusaverif-bench"
+Model = "https://huggingface.co/ridloabelian/nusaverif-mmbert-onnx"
+Judge = "https://huggingface.co/ridloabelian/nusaverif-qwen3-4b-judge-lora"
+Playground = "https://huggingface.co/spaces/ridloabelian/nusaverif-playground"
+
+[tool.setuptools.packages.find]
+where = ["src"]
